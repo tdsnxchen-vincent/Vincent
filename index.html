@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Verilog Simulator GUI Prototype</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <h1>Verilog 模擬 GUI（雛形）</h1>
+        <p>瀏覽器直接模擬（iverilog-wasm），可查看 log 與 VCD 波形。</p>
+      </header>
+
+      <section class="toolbar card">
+        <label>
+          範例
+          <select id="exampleSelect"></select>
+        </label>
+        <label>
+          Top Module
+          <input id="topModule" value="tb" />
+        </label>
+        <label>
+          編譯旗標
+          <input id="flags" value="-g2012" />
+        </label>
+        <label>
+          Plusargs
+          <input id="plusargs" placeholder="+SEED=123 +MODE=FAST" />
+        </label>
+        <label>
+          Timeout (ms)
+          <input id="timeoutMs" type="number" value="10000" min="1000" step="1000" />
+        </label>
+
+        <div class="actions">
+          <button id="runBtn">執行模擬</button>
+          <button id="saveBtn" class="secondary">下載專案 JSON</button>
+          <label class="fileBtn secondary">
+            匯入專案 JSON
+            <input id="loadProjectInput" type="file" accept=".json,application/json" />
+          </label>
+          <button id="downloadVcdBtn" class="secondary" disabled>下載 VCD</button>
+        </div>
+      </section>
+
+      <section class="editors">
+        <article class="card">
+          <h2>DUT（dut.sv）</h2>
+          <textarea id="dutEditor" spellcheck="false"></textarea>
+        </article>
+        <article class="card">
+          <h2>Testbench（tb.sv）</h2>
+          <textarea id="tbEditor" spellcheck="false"></textarea>
+        </article>
+      </section>
+
+      <section class="outputs">
+        <article class="card">
+          <h2>狀態</h2>
+          <div id="statusLine" class="status">待命中</div>
+        </article>
+        <article class="card">
+          <h2>編譯輸出</h2>
+          <pre id="compileOutput" class="console"></pre>
+        </article>
+        <article class="card">
+          <h2>模擬輸出</h2>
+          <pre id="simOutput" class="console"></pre>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>波形（由 wave.vcd 解析）</h2>
+        <div id="waveSummary" class="muted">尚未產生波形。</div>
+        <div id="waveContainer" class="waveContainer"></div>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

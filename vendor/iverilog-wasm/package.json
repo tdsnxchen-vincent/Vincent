@@ -1,0 +1,59 @@
+{
+  "name": "iverilog-wasm",
+  "version": "12.0.0-rc.1",
+  "description": "Icarus Verilog 12 compiled to WebAssembly: compile and simulate Verilog/SystemVerilog in the browser or Node.",
+  "license": "GPL-2.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimarket/iverilog-wasm.git"
+  },
+  "homepage": "https://github.com/aimarket/iverilog-wasm#readme",
+  "bugs": {
+    "url": "https://github.com/aimarket/iverilog-wasm/issues"
+  },
+  "keywords": [
+    "verilog",
+    "icarus",
+    "iverilog",
+    "webassembly",
+    "wasm",
+    "simulator",
+    "hdl"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "parity": "node test/parity/parity.mjs",
+    "release:zip": "sh scripts/release-zip.sh",
+    "soak": "node --test test/soak.mjs",
+    "bench": "node bench/bench.mjs node && node bench/bench.mjs chromium",
+    "build:wasm": "docker build -t iverilog-wasm-build build && docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/w:z iverilog-wasm-build /w/build/build.sh",
+    "prepublishOnly": "node -e \"require('fs').accessSync('wasm/ivl.wasm')\" && npm run build && npm test"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "node": "./dist/node.js",
+      "default": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "build/build.sh",
+    "build/dlshim.c",
+    "build/Dockerfile",
+    "COPYING",
+    "NOTICE",
+    "CHANGELOG.md"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "playwright-core": "^1.65.1",
+    "typescript": "~5.8.3"
+  }
+}

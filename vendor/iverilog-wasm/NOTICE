@@ -1,0 +1,29 @@
+iverilog-wasm
+Copyright (C) the iverilog-wasm authors. Licensed under GPL-2.0-or-later (see COPYING).
+
+Icarus Verilog by Stephen Williams and the Icarus Verilog contributors.
+https://steveicarus.github.io/iverilog/
+
+The WebAssembly files in wasm/ are built from two parts:
+  1. the unmodified Icarus Verilog source, tag v12_0 (commit 4fd5291632232fbe1ba49b2c26bb6b2bf1c6c9cf),
+     https://github.com/steveicarus/iverilog
+  2. a small dlopen shim written for this package, build/dlshim.c, which links the built-in VPI modules
+     and the vvp target statically.
+
+Corresponding source: the build scripts and the shim ship in this package under build/ (build.sh, dlshim.c,
+Dockerfile). The upstream source is the tag above, available from the Icarus repository and as the `upstream/`
+submodule of the iverilog-wasm repository (https://github.com/aimarket/iverilog-wasm).
+
+Written offer (GPLv2 section 3(b)): for at least three years from the date you received this package, we will give
+anyone who asks, for a charge no more than the cost of physically performing the distribution, a complete
+machine-readable copy of the corresponding source code of the wasm files in wasm/. Contact: open an issue at
+https://github.com/aimarket/iverilog-wasm/issues.
+
+wasm/include/constants.vams and wasm/include/disciplines.vams are copied unchanged from the same Icarus Verilog
+source (its standard Verilog-AMS include files), GPL-2.0-or-later.
+
+The wasm files also contain the Emscripten runtime and libc (musl), (c) the Emscripten authors and the musl authors,
+under the MIT licence.
+
+test/cases/count10/{tb,top}.sv are VerilogEval Prob040_count10 files (c) NVIDIA, MIT licence:
+https://github.com/NVlabs/verilog-eval/blob/main/LICENSE
