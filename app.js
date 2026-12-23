@@ -172,12 +172,6 @@ function showOutputs(result) {
     return;
   }
 
-  function setLogsVisible(visible) {
-    logsVisible = visible;
-    ui.logsPanel.classList.toggle("hidden", !visible);
-    ui.toggleLogsBtn.textContent = visible ? "隱藏 Log" : "顯示 Log";
-  }
-
   const s = result.sim;
   const simLines = [
     `exitCode=${s.exitCode}${s.timedOut ? " (timed out)" : ""}`,
@@ -186,6 +180,12 @@ function showOutputs(result) {
   ].filter(Boolean);
   ui.simOutput.textContent = simLines.join("\n");
 }
+
+const setLogsVisible = (visible) => {
+  logsVisible = visible;
+  ui.logsPanel.classList.toggle("hidden", !visible);
+  ui.toggleLogsBtn.textContent = visible ? "隱藏 Log" : "顯示 Log";
+};
 
 function resetStepper(message = "尚未有步進資料。") {
   currentVcd = null;
