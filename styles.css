@@ -42,6 +42,21 @@ body {
   color: var(--muted);
 }
 
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.topbar .status.compact {
+  width: auto;
+  min-width: 120px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -163,13 +178,17 @@ h3 {
 .outputs {
   display: grid;
   gap: 12px;
-  grid-template-columns: 220px 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
 }
 
 @media (max-width: 1100px) {
   .outputs {
     grid-template-columns: 1fr;
   }
+}
+
+.hidden {
+  display: none;
 }
 
 .status {

@@ -117,6 +117,7 @@ const ui = {
   plusargs: document.querySelector("#plusargs"),
   timeoutMs: document.querySelector("#timeoutMs"),
   runBtn: document.querySelector("#runBtn"),
+  toggleLogsBtn: document.querySelector("#toggleLogsBtn"),
   saveBtn: document.querySelector("#saveBtn"),
   loadProjectInput: document.querySelector("#loadProjectInput"),
   downloadVcdBtn: document.querySelector("#downloadVcdBtn"),
@@ -125,6 +126,7 @@ const ui = {
   statusLine: document.querySelector("#statusLine"),
   compileOutput: document.querySelector("#compileOutput"),
   simOutput: document.querySelector("#simOutput"),
+  logsPanel: document.querySelector("#logsPanel"),
   waveSummary: document.querySelector("#waveSummary"),
   waveContainer: document.querySelector("#waveContainer"),
   stepPrevBtn: document.querySelector("#stepPrevBtn"),
@@ -141,6 +143,7 @@ let currentVcdText = "";
 let currentVcd = null;
 let stepTimes = [];
 let currentStepIndex = 0;
+let logsVisible = false;
 
 function setStatus(text, level = "default") {
   ui.statusLine.textContent = text;
@@ -167,6 +170,12 @@ function showOutputs(result) {
   if (!result.sim) {
     ui.simOutput.textContent = "模擬未執行（通常為編譯失敗）。";
     return;
+  }
+
+  function setLogsVisible(visible) {
+    logsVisible = visible;
+    ui.logsPanel.classList.toggle("hidden", !visible);
+    ui.toggleLogsBtn.textContent = visible ? "隱藏 Log" : "顯示 Log";
   }
 
   const s = result.sim;
@@ -778,6 +787,7 @@ function init() {
 
   ui.exampleSelect.addEventListener("change", () => loadExample(ui.exampleSelect.value));
   ui.runBtn.addEventListener("click", runSimulation);
+  ui.toggleLogsBtn.addEventListener("click", () => setLogsVisible(!logsVisible));
   ui.saveBtn.addEventListener("click", saveProject);
   ui.downloadVcdBtn.addEventListener("click", () => {
     if (currentVcdText) downloadText("wave.vcd", currentVcdText);
@@ -802,6 +812,7 @@ function init() {
   });
 
   ui.exampleSelect.value = "counter";
+  setLogsVisible(false);
   loadExample("counter");
 }
 
