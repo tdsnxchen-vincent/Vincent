@@ -127,17 +127,25 @@ const ui = {
   simOutput: document.querySelector("#simOutput"),
   waveSummary: document.querySelector("#waveSummary"),
   waveContainer: document.querySelector("#waveContainer"),
+  stepPrevBtn: document.querySelector("#stepPrevBtn"),
+  stepNextBtn: document.querySelector("#stepNextBtn"),
+  stepSlider: document.querySelector("#stepSlider"),
+  stepIndexLabel: document.querySelector("#stepIndexLabel"),
+  stepTimeLabel: document.querySelector("#stepTimeLabel"),
+  stepChangedSignals: document.querySelector("#stepChangedSignals"),
+  stepCodeMap: document.querySelector("#stepCodeMap"),
 };
 
 let icarusInstance = null;
 let currentVcdText = "";
+let currentVcd = null;
+let stepTimes = [];
+let currentStepIndex = 0;
 
 function setStatus(text, level = "default") {
   ui.statusLine.textContent = text;
   ui.statusLine.className = "status";
-  if (level !== "default") {
-    ui.statusLine.classList.add(level);
-  }
+  if (level !== "default") ui.statusLine.classList.add(level);
 }
 
 function splitArgs(s) {
@@ -170,6 +178,24 @@ function showOutputs(result) {
   ui.simOutput.textContent = simLines.join("\n");
 }
 
+function resetStepper(message = "尚未有步進資料。") {
+  currentVcd = null;
+  stepTimes = [];
+  currentStepIndex = 0;
+  ui.stepPrevBtn.disabled = true;
+  ui.stepNextBtn.disabled = true;
+  ui.stepSlider.disabled = true;
+  ui.stepSlider.min = "0";
+  ui.stepSlider.max = "0";
+  ui.stepSlider.value = "0";
+  ui.stepIndexLabel.textContent = "Step: -/-";
+  ui.stepTimeLabel.textContent = "t = -";
+  ui.stepChangedSignals.className = "chips muted";
+  ui.stepChangedSignals.textContent = message;
+  ui.stepCodeMap.className = "codeMap muted";
+  ui.stepCodeMap.textContent = "尚未有程式碼定位。";
+}
+
 function loadExample(exampleKey) {
   const ex = examples[exampleKey];
   if (!ex) return;
@@ -184,6 +210,7 @@ function loadExample(exampleKey) {
   ui.waveContainer.innerHTML = "";
   currentVcdText = "";
   ui.downloadVcdBtn.disabled = true;
+  resetStepper();
   setStatus(`已載入範例：${ex.name}`);
 }
 
@@ -223,6 +250,7 @@ async function loadProjectFromFile(file) {
   ui.flags.value = typeof p.flags === "string" ? p.flags : "-g2012";
   ui.plusargs.value = typeof p.plusargs === "string" ? p.plusargs : "";
   ui.timeoutMs.value = Number.isFinite(p.timeoutMs) ? String(p.timeoutMs) : "10000";
+  resetStepper();
   setStatus("已匯入專案 JSON。", "ok");
 }
 
@@ -244,12 +272,10 @@ function parseVcd(vcdText) {
     if (inDef) {
       if (timescaleCapture) {
         if (line === "$end") {
-          if (timescaleParts.length) {
-            timescale = timescaleParts.join(" ").trim();
-          }
+          if (timescaleParts.length) timescale = timescaleParts.join(" ").trim();
           timescaleCapture = false;
           timescaleParts.length = 0;
-        } else if (line) {
+        } else {
           timescaleParts.push(line);
         }
         continue;
@@ -393,7 +419,11 @@ function drawBusSignal(svg, signal, yBase, leftPad, rightPad, xScale, maxTime, r
   }
 }
 
-function renderWave(vcd) {
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function renderWave(vcd, cursorTime = null) {
   ui.waveContainer.innerHTML = "";
 
   const interesting = vcd.signals
@@ -449,15 +479,220 @@ function renderWave(vcd) {
     rowLine.setAttribute("stroke-width", "1");
     svg.appendChild(rowLine);
 
-    if (sig.width === 1) {
-      drawBitSignal(svg, sig, yBase, leftPad, rightPad, xScale, maxTime, rowH);
-    } else {
-      drawBusSignal(svg, sig, yBase, leftPad, rightPad, xScale, maxTime, rowH);
-    }
+    if (sig.width === 1) drawBitSignal(svg, sig, yBase, leftPad, rightPad, xScale, maxTime, rowH);
+    else drawBusSignal(svg, sig, yBase, leftPad, rightPad, xScale, maxTime, rowH);
   }
+
+  if (Number.isFinite(cursorTime)) {
+    const t = clamp(cursorTime, 0, maxTime);
+    const x = leftPad + t * xScale;
+    const cursor = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    cursor.setAttribute("x1", String(x));
+    cursor.setAttribute("x2", String(x));
+    cursor.setAttribute("y1", "18");
+    cursor.setAttribute("y2", String(height - 8));
+    cursor.setAttribute("stroke", "#f97316");
+    cursor.setAttribute("stroke-width", "2");
+    svg.appendChild(cursor);
+    appendSvgText(svg, x + 4, 28, `t=${t}`, "tickLabel");
+  }
+
+  svg.addEventListener("click", (event) => {
+    if (!stepTimes.length) return;
+    const bounds = svg.getBoundingClientRect();
+    const x = clamp(event.clientX - bounds.left, leftPad, rightPad);
+    const targetTime = Math.round((x - leftPad) / xScale);
+    setStepIndex(findNearestStepIndex(targetTime));
+  });
 
   ui.waveContainer.appendChild(svg);
   ui.waveSummary.textContent = `timescale=${vcd.timescale}，signals=${vcd.signals.length}，maxTime=${vcd.maxTime}`;
+}
+
+function getSignalValueAtTime(signal, time) {
+  let lo = 0;
+  let hi = signal.changes.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    if (signal.changes[mid].time <= time) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans >= 0 ? signal.changes[ans].value : "x";
+}
+
+function buildStepTimes(vcd) {
+  const times = new Set([0]);
+  for (const signal of vcd.signals) {
+    for (const c of signal.changes) times.add(c.time);
+  }
+  return Array.from(times).sort((a, b) => a - b);
+}
+
+function findNearestStepIndex(time) {
+  if (!stepTimes.length) return 0;
+  let lo = 0;
+  let hi = stepTimes.length - 1;
+  while (lo < hi) {
+    const mid = lo + ((hi - lo) >> 1);
+    if (stepTimes[mid] < time) lo = mid + 1;
+    else hi = mid;
+  }
+  const rightIdx = lo;
+  const leftIdx = Math.max(0, rightIdx - 1);
+  const leftDiff = Math.abs(stepTimes[leftIdx] - time);
+  const rightDiff = Math.abs(stepTimes[rightIdx] - time);
+  return leftDiff <= rightDiff ? leftIdx : rightIdx;
+}
+
+function getChangedSignalsAtTime(vcd, time) {
+  const changedMap = new Map();
+  for (const signal of vcd.signals) {
+    if (signal.fullName.includes("$")) continue;
+    const sameTime = signal.changes.filter((c) => c.time === time);
+    if (!sameTime.length) continue;
+    changedMap.set(signal.fullName, {
+      signal,
+      newValue: sameTime[sameTime.length - 1].value,
+      currentValue: getSignalValueAtTime(signal, time),
+    });
+  }
+  const changed = Array.from(changedMap.values());
+  changed.sort((a, b) => a.signal.fullName.localeCompare(b.signal.fullName));
+  return changed;
+}
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findSignalLineHits(sourceText, signalName, limit = 3) {
+  if (!signalName) return [];
+  const regex = new RegExp(`\\b${escapeRegex(signalName)}\\b`);
+  const lines = sourceText.split("\n");
+  const hits = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (regex.test(lines[i])) {
+      hits.push({
+        line: i + 1,
+        snippet: lines[i].trim() || "(empty line)",
+      });
+      if (hits.length >= limit) break;
+    }
+  }
+  return hits;
+}
+
+function jumpToLine(editor, lineNumber) {
+  const lines = editor.value.split("\n");
+  const line = clamp(lineNumber, 1, lines.length);
+  let start = 0;
+  for (let i = 0; i < line - 1; i += 1) start += lines[i].length + 1;
+  const end = start + (lines[line - 1]?.length ?? 0);
+  const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
+  editor.focus();
+  editor.setSelectionRange(start, end);
+  editor.scrollTop = Math.max(0, (line - 2) * lineHeight - editor.clientHeight * 0.3);
+}
+
+function buildCodeRefs(changedSignals) {
+  const refs = [];
+  for (const entry of changedSignals) {
+    const candidateNames = new Set([entry.signal.name, entry.signal.fullName.split(".").at(-1)]);
+    for (const name of candidateNames) {
+      for (const hit of findSignalLineHits(ui.dutEditor.value, name)) {
+        refs.push({
+          file: "dut.sv",
+          line: hit.line,
+          snippet: hit.snippet,
+          signal: name,
+          editor: ui.dutEditor,
+        });
+      }
+      for (const hit of findSignalLineHits(ui.tbEditor.value, name)) {
+        refs.push({
+          file: "tb.sv",
+          line: hit.line,
+          snippet: hit.snippet,
+          signal: name,
+          editor: ui.tbEditor,
+        });
+      }
+    }
+  }
+  const dedup = new Map();
+  for (const ref of refs) {
+    const key = `${ref.file}:${ref.line}:${ref.signal}`;
+    if (!dedup.has(key)) dedup.set(key, ref);
+  }
+  return Array.from(dedup.values()).slice(0, 16);
+}
+
+function renderStepDetails(time) {
+  if (!currentVcd) return;
+
+  const changedSignals = getChangedSignalsAtTime(currentVcd, time);
+
+  ui.stepChangedSignals.innerHTML = "";
+  if (!changedSignals.length) {
+    ui.stepChangedSignals.className = "chips muted";
+    ui.stepChangedSignals.textContent = "此步無訊號變化。";
+  } else {
+    ui.stepChangedSignals.className = "chips";
+    for (const item of changedSignals.slice(0, 24)) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = `${item.signal.fullName} = ${item.currentValue}`;
+      ui.stepChangedSignals.appendChild(chip);
+    }
+  }
+
+  const refs = buildCodeRefs(changedSignals);
+  ui.stepCodeMap.innerHTML = "";
+  if (!refs.length) {
+    ui.stepCodeMap.className = "codeMap muted";
+    ui.stepCodeMap.textContent = "找不到明確對應行（可嘗試用更具體訊號命名）。";
+    return;
+  }
+
+  ui.stepCodeMap.className = "codeMap";
+  refs.forEach((ref, idx) => {
+    const btn = document.createElement("button");
+    btn.className = "codeRef";
+    btn.textContent = `${ref.file}:L${ref.line}  [${ref.signal}]  ${ref.snippet}`;
+    btn.title = "點擊跳到該行";
+    btn.addEventListener("click", () => jumpToLine(ref.editor, ref.line));
+    ui.stepCodeMap.appendChild(btn);
+    if (idx === 0) jumpToLine(ref.editor, ref.line);
+  });
+}
+
+function setStepIndex(nextIndex) {
+  if (!currentVcd || !stepTimes.length) return;
+  const index = clamp(nextIndex, 0, stepTimes.length - 1);
+  currentStepIndex = index;
+  const time = stepTimes[index];
+  ui.stepSlider.value = String(index);
+  ui.stepIndexLabel.textContent = `Step: ${index + 1}/${stepTimes.length}`;
+  ui.stepTimeLabel.textContent = `t = ${time} ${currentVcd.timescale}`;
+  ui.stepPrevBtn.disabled = index <= 0;
+  ui.stepNextBtn.disabled = index >= stepTimes.length - 1;
+  renderWave(currentVcd, time);
+  renderStepDetails(time);
+}
+
+function initStepper(vcd) {
+  stepTimes = buildStepTimes(vcd);
+  ui.stepSlider.min = "0";
+  ui.stepSlider.max = String(Math.max(0, stepTimes.length - 1));
+  ui.stepSlider.disabled = stepTimes.length <= 1;
+  ui.stepPrevBtn.disabled = stepTimes.length <= 1;
+  ui.stepNextBtn.disabled = stepTimes.length <= 1;
+  setStepIndex(0);
 }
 
 async function ensureIcarus() {
@@ -473,6 +708,7 @@ async function runSimulation() {
   ui.downloadVcdBtn.disabled = true;
   ui.waveContainer.innerHTML = "";
   ui.waveSummary.textContent = "執行中...";
+  resetStepper("執行中...");
   setStatus("模擬執行中...", "warn");
 
   try {
@@ -497,11 +733,13 @@ async function runSimulation() {
     if (result.compile.exitCode !== 0) {
       setStatus("編譯失敗，請修正程式碼後重試。", "err");
       ui.waveSummary.textContent = "無波形（編譯失敗）。";
+      resetStepper("編譯失敗，無法步進。");
       return;
     }
     if (!result.sim || result.sim.exitCode !== 0) {
       setStatus("模擬失敗，請查看模擬輸出。", "err");
       ui.waveSummary.textContent = "無波形（模擬失敗）。";
+      resetStepper("模擬失敗，無法步進。");
       return;
     }
 
@@ -509,19 +747,22 @@ async function runSimulation() {
     if (!(waveFile instanceof Uint8Array)) {
       setStatus("模擬成功（未產生 wave.vcd）。", "ok");
       ui.waveSummary.textContent = "找不到 wave.vcd，請在 testbench 加入 $dumpfile/$dumpvars。";
+      resetStepper("沒有 VCD，無法步進。");
       return;
     }
 
     currentVcdText = new TextDecoder().decode(waveFile);
     const parsed = parseVcd(currentVcdText);
-    renderWave(parsed);
+    currentVcd = parsed;
+    initStepper(parsed);
     ui.downloadVcdBtn.disabled = false;
-    setStatus("模擬成功。", "ok");
+    setStatus("模擬成功。可用步進列追蹤訊號與對應程式碼。", "ok");
   } catch (error) {
     setStatus("執行失敗。", "err");
     ui.compileOutput.textContent = String(error?.stack || error);
     ui.simOutput.textContent = "";
     ui.waveSummary.textContent = "執行失敗。";
+    resetStepper("執行失敗，無法步進。");
   } finally {
     ui.runBtn.disabled = false;
   }
@@ -551,6 +792,13 @@ function init() {
     } finally {
       ui.loadProjectInput.value = "";
     }
+  });
+
+  ui.stepPrevBtn.addEventListener("click", () => setStepIndex(currentStepIndex - 1));
+  ui.stepNextBtn.addEventListener("click", () => setStepIndex(currentStepIndex + 1));
+  ui.stepSlider.addEventListener("input", (e) => {
+    const idx = Number(e.target.value);
+    if (Number.isFinite(idx)) setStepIndex(idx);
   });
 
   ui.exampleSelect.value = "counter";

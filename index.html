@@ -76,6 +76,27 @@
       <section class="card">
         <h2>波形（由 wave.vcd 解析）</h2>
         <div id="waveSummary" class="muted">尚未產生波形。</div>
+        <div class="stepper cardSub">
+          <div class="stepControls">
+            <button id="stepPrevBtn" class="secondary" disabled>◀ 上一步</button>
+            <input id="stepSlider" type="range" min="0" max="0" value="0" disabled />
+            <button id="stepNextBtn" class="secondary" disabled>下一步 ▶</button>
+          </div>
+          <div class="stepInfo muted">
+            <span id="stepIndexLabel">Step: -/-</span>
+            <span id="stepTimeLabel">t = -</span>
+          </div>
+          <div class="stepLists">
+            <div>
+              <h3>本步訊號變化</h3>
+              <div id="stepChangedSignals" class="chips muted">尚未有步進資料。</div>
+            </div>
+            <div>
+              <h3>程式碼對應（可點）</h3>
+              <div id="stepCodeMap" class="codeMap muted">尚未有程式碼定位。</div>
+            </div>
+          </div>
+        </div>
         <div id="waveContainer" class="waveContainer"></div>
       </section>
     </main>
